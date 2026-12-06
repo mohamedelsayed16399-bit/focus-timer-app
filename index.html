@@ -54,6 +54,20 @@ canvas{width:100%;display:block}
 #toast{position:fixed;top:14px;left:50%;transform:translate(-50%,-80px);background:#10b981;color:#042;padding:10px 22px;border-radius:30px;font-weight:800;transition:.4s;z-index:9;pointer-events:none}#toast.on{transform:translate(-50%,0)}
 .lvl{display:flex;justify-content:space-between;font-size:14px;margin-bottom:6px}
 .hd{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}.hd h3{margin:0}
+.ctl{flex-wrap:wrap}
+.row{flex-wrap:wrap;gap:6px}
+.cfg input[type=number],.cfg select{min-height:44px;min-width:44px}
+.muse-io button,.muse-io label{min-height:44px;min-width:44px;display:inline-flex;align-items:center;justify-content:center;padding:10px 16px;font-family:inherit;font-size:14px;cursor:pointer}
+@media (max-width:300px){
+ .wrap{padding:10px}
+ #t{font-size:42px}
+ .go{padding:14px 26px;font-size:18px}
+ .sec{padding:14px 16px}
+ .tabs button{padding:10px 4px;font-size:13px}
+ .cfg{grid-template-columns:1fr 78px}
+ .card{padding:10px}
+ .ringbox{width:min(84vw,300px)}
+}
 </style>
 <style>/* simfix-2026-12-06 tap targets: min touch size 44x44px (simulation #5) */
 button,[role="button"],input[type="button"],input[type="submit"],input[type="reset"]{min-height:44px;min-width:44px}
@@ -85,9 +99,13 @@ const $=id=>document.getElementById(id);
 const FAST=location.search.includes("fast");
 let DUR;
 const AR=n=>String(n).replace(/\d/g,d=>"٠١٢٣٤٥٦٧٨٩"[d]);
-let S;try{S=JSON.parse(localStorage.getItem("focus1")||"null")}catch(e){}
-S=S||{tasks:[],sel:null,log:{},cycle:0};
-if(!Array.isArray(S.tasks))S.tasks=[];S.log=S.log||{};S.min=S.min||{};S.cfg=Object.assign({f:25,s:5,l:15,goal:8,auto:false,notif:false,amb:'none',ambVol:30},S.cfg||{});
+const _isObjF=x=>x!==null&&typeof x==="object"&&!Array.isArray(x);
+const _numF=(v,d)=>{v=+v;return isFinite(v)?v:d};
+function _saneTask(t){if(!_isObjF(t))return null;const id=(typeof t.id==="number"&&isFinite(t.id))?t.id:Date.now()+Math.random();return{id,n:(typeof t.n==="string"?t.n:"").slice(0,120),p:Math.max(0,Math.floor(_numF(t.p,0))),d:!!t.d}}
+function _saneLog(o){if(!_isObjF(o))return{};const r={};Object.keys(o).forEach(k=>{const v=+o[k];if(isFinite(v))r[k]=v});return r}
+function _saneCfg(c){c=_isObjF(c)?c:{};const clF=(v,a,b,d)=>{v=Math.round(+v);return v>=a&&v<=b?v:d};return{f:clF(c.f,1,120,25),s:clF(c.s,1,60,5),l:clF(c.l,1,90,15),goal:clF(c.goal,1,30,8),auto:!!c.auto,notif:!!c.notif,amb:["none","rain","brown","white"].includes(c.amb)?c.amb:"none",ambVol:clF(c.ambVol,5,80,30)}}
+function _saneS(x){const def={tasks:[],sel:null,log:{},min:{},cycle:0,cfg:_saneCfg(null),ach:{},doneCount:0,goalHit:0,run:null};if(!_isObjF(x))return def;const tasks=Array.isArray(x.tasks)?x.tasks.map(_saneTask).filter(Boolean):[];let sel=(x.sel===null||x.sel===undefined)?null:x.sel;if(sel!==null&&!tasks.some(t=>t.id==sel))sel=null;let run=null;if(_isObjF(x.run)&&isFinite(+x.run.end))run={mode:Math.max(0,Math.min(2,Math.floor(_numF(x.run.mode,0)))),end:+x.run.end};return{tasks,sel,log:_saneLog(x.log),min:_saneLog(x.min),cycle:Math.max(0,Math.floor(_numF(x.cycle,0))),cfg:_saneCfg(x.cfg),ach:_isObjF(x.ach)?x.ach:{},doneCount:Math.max(0,Math.floor(_numF(x.doneCount,0))),goalHit:x.goalHit?1:0,run}}
+let S;try{S=_saneS(JSON.parse(localStorage.getItem("focus1")||"null"))}catch(e){S=_saneS(null)}
 const save=()=>{try{localStorage.setItem("focus1",JSON.stringify(S))}catch(e){}};
 const cl=(v,a,b,d)=>{v=Math.round(+v);return v>=a&&v<=b?v:d};
 function applyCfg(){const c=S.cfg;DUR=FAST?[5,3,4]:[c.f*60,c.s*60,c.l*60]}applyCfg();
@@ -158,7 +176,7 @@ document.querySelectorAll(".tabs button").forEach(b=>b.onclick=()=>setMode(+b.da
 function tasks(){
   $("list").innerHTML=S.tasks.length?S.tasks.map(t=>`<div class="task ${t.d?"done":""} ${t.id==S.sel?"sel":""}" data-id="${t.id}"><button class="chk" data-a="c">${t.d?"✓":""}</button><div class="n" data-a="s">${t.n.replace(/</g,"&lt;")}</div><span class="pc">🍅 ${AR(t.p||0)}</span><button class="x" data-a="x">✕</button></div>`).join(""):'<p style="color:#94a3b8;text-align:center;margin:14px 0">ضيف أول مهمة، ودوس عليها لتختارها.</p>';
 }
-$("list").onclick=e=>{const el=e.target.closest("[data-a]");if(!el)return;const id=el.closest(".task").dataset.id,t=S.tasks.find(x=>String(x.id)==id),a=el.dataset.a;
+$("list").onclick=e=>{const el=e.target.closest("[data-a]");if(!el)return;const row=el.closest(".task");if(!row)return;const id=row.dataset.id,t=S.tasks.find(x=>String(x.id)==id),a=el.dataset.a;if(!t)return;
   if(a=="c"){t.d=!t.d;S.doneCount=Math.max(0,(S.doneCount||0)+(t.d?1:-1));chkAch()}else if(a=="x"){S.tasks=S.tasks.filter(x=>x!==t);if(S.sel==t.id)S.sel=null}else S.sel=t.id;save();tasks();draw()};
 function add(){const v=$("in").value.trim();if(!v)return;const t={id:Date.now(),n:v,p:0,d:false};S.tasks.push(t);if(!S.sel)S.sel=t.id;$("in").value="";save();tasks();draw()}
 $("addb").onclick=add;$("in").onkeydown=e=>{if(e.key=="Enter")add()};
@@ -181,13 +199,14 @@ if(S.run&&S.run.end){mode=S.run.mode|0;if(mode<0||mode>2)mode=0;const rem=(S.run
 window.T={chk:chkAch,S:()=>S,get s(){return{mode,run,left,cycle:S.cycle,today:S.log[dk()]||0}},FAST};
 </script>
 <!-- muse-fix: localStorage export/import -->
-<div style="margin:12px;text-align:center">
+<div class="muse-io" style="margin:12px;text-align:center">
  <button onclick="museExportLS()">تصدير البيانات</button>
  <label style="cursor:pointer">استيراد <input type="file" accept=".json" style="display:none" onchange="museImportLS(this)"></label>
 </div>
 <script>
-function museExportLS(){var d={};for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);d[k]=localStorage.getItem(k);}var b=new Blob([JSON.stringify(d)],{type:'application/json'});var a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='backup.json';a.click();}
-function museImportLS(inp){var f=inp.files[0];if(!f)return;var r=new FileReader();r.onload=function(){try{var d=JSON.parse(r.result);Object.keys(d).forEach(function(k){localStorage.setItem(k,d[k]);});location.reload();}catch(e){alert('ملف غير صالح');}};r.readAsText(f);}
+function museToast(m){var t=document.getElementById('toast');if(t){t.textContent=m;t.classList.add('on');setTimeout(function(){t.classList.remove('on')},2800);}}
+function museExportLS(){var d={};try{for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);if(k)d[k]=localStorage.getItem(k);}}catch(e){}var b=new Blob([JSON.stringify(d)],{type:'application/json'});var a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='backup.json';a.click();}
+function museImportLS(inp){var f=inp.files[0];if(!f)return;var r=new FileReader();r.onload=function(){try{var d=JSON.parse(r.result);if(!d||typeof d!=='object'||Array.isArray(d))throw 0;Object.keys(d).forEach(function(k){if(typeof d[k]==='string'){try{localStorage.setItem(k,d[k]);}catch(_e){}}});location.reload();}catch(e){museToast('ملف غير صالح');}};r.readAsText(f);}
 </script>
 <script>
 if ('serviceWorker' in navigator) { navigator.serviceWorker.register('./sw.js').catch(function(){}); }
