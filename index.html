@@ -74,7 +74,9 @@ canvas{width:100%;display:block}
     <label for="cl">استراحة طويلة (دقيقة)</label><input id="cl" type="number" min="1" max="90" inputmode="numeric">
     <label for="cg">هدف الجلسات في اليوم</label><input id="cg" type="number" min="1" max="30" inputmode="numeric">
     <label for="ca">ابدأ الجلسة اللي بعدها تلقائي</label><input id="ca" type="checkbox">
-    <label for="cn">إشعار لما الجلسة تخلص</label><input id="cn" type="checkbox"></div></div>
+    <label for="cn">إشعار لما الجلسة تخلص</label><input id="cn" type="checkbox">
+    <label for="amb">صوت بيئة أثناء التركيز</label><select id="amb" style="background:#0006;border:1px solid #ffffff22;color:#fff;border-radius:12px;padding:10px;font-family:inherit"><option value="none">بدون</option><option value="rain">🌧 مطر</option><option value="brown">🟤 ضوضاء بنية (عميقة)</option><option value="white">⚪ ضوضاء بيضاء</option></select>
+    <label for="ambv">مستوى صوت البيئة</label><input id="ambv" type="range" min="5" max="80" step="5"></div></div>
 </div>
 <script>
 const $=id=>document.getElementById(id);
@@ -83,7 +85,7 @@ let DUR;
 const AR=n=>String(n).replace(/\d/g,d=>"٠١٢٣٤٥٦٧٨٩"[d]);
 let S;try{S=JSON.parse(localStorage.getItem("focus1")||"null")}catch(e){}
 S=S||{tasks:[],sel:null,log:{},cycle:0};
-if(!Array.isArray(S.tasks))S.tasks=[];S.log=S.log||{};S.min=S.min||{};S.cfg=Object.assign({f:25,s:5,l:15,goal:8,auto:false,notif:false},S.cfg||{});
+if(!Array.isArray(S.tasks))S.tasks=[];S.log=S.log||{};S.min=S.min||{};S.cfg=Object.assign({f:25,s:5,l:15,goal:8,auto:false,notif:false,amb:'none',ambVol:30},S.cfg||{});
 const save=()=>{try{localStorage.setItem("focus1",JSON.stringify(S))}catch(e){}};
 const cl=(v,a,b,d)=>{v=Math.round(+v);return v>=a&&v<=b?v:d};
 function applyCfg(){const c=S.cfg;DUR=FAST?[5,3,4]:[c.f*60,c.s*60,c.l*60]}applyCfg();
@@ -103,6 +105,20 @@ let wl=null;
 const dk=(d=new Date())=>d.getFullYear()+"-"+(d.getMonth()+1)+"-"+d.getDate();
 let mode=0,left=DUR[0],end=0,run=false,tick;
 function beep(){try{const c=new (window.AudioContext||window.webkitAudioContext)();[0,.25,.5].forEach(t=>{const o=c.createOscillator(),g=c.createGain();o.frequency.value=880;o.connect(g);g.connect(c.destination);g.gain.setValueAtTime(.3,c.currentTime+t);g.gain.exponentialRampToValueAtTime(.001,c.currentTime+t+.2);o.start(c.currentTime+t);o.stop(c.currentTime+t+.22)})}catch(e){}if(navigator.vibrate)navigator.vibrate([200,100,200])}
+/* أصوات بيئة مولّدة (بدون ملفات): ضوضاء مُرشّحة بتشتغل مع المؤقت بس */
+let ambCtx=null,ambSrc=null,ambGain=null;
+function ambStop(){try{ambSrc&&ambSrc.stop()}catch(e){}ambSrc=null;try{ambCtx&&ambCtx.close()}catch(e){}ambCtx=null;ambGain=null}
+function ambStart(){const kind=S.cfg.amb;if(!kind||kind==='none'||ambSrc)return;try{
+ ambCtx=new (window.AudioContext||window.webkitAudioContext)();
+ const sr=ambCtx.sampleRate,len=sr*2,buf=ambCtx.createBuffer(1,len,sr),d=buf.getChannelData(0);
+ if(kind==='brown'){let last=0;for(let i=0;i<len;i++){const w=Math.random()*2-1;last=(last+.02*w)/1.02;d[i]=last*3.5}}
+ else{for(let i=0;i<len;i++)d[i]=Math.random()*2-1}
+ ambSrc=ambCtx.createBufferSource();ambSrc.buffer=buf;ambSrc.loop=true;
+ const f=ambCtx.createBiquadFilter();f.type='lowpass';f.frequency.value=kind==='rain'?900:kind==='brown'?500:1200;
+ ambGain=ambCtx.createGain();ambGain.gain.value=(S.cfg.ambVol||30)/100*.5;
+ ambSrc.connect(f);f.connect(ambGain);ambGain.connect(ambCtx.destination);ambSrc.start();
+}catch(e){ambStop()}}
+function ambVol(){if(ambGain)ambGain.gain.value=(S.cfg.ambVol||30)/100*.5}
 function draw(){
   const m=Math.floor(left/60),s=Math.floor(left%60);
   const txt=String(m).padStart(2,"0")+":"+String(s).padStart(2,"0");
@@ -114,8 +130,8 @@ function draw(){
   const t=S.tasks.find(x=>x.id==S.sel);$("cur").textContent=t?t.n:"اختار مهمة";
 }
 function setMode(m){stop();mode=m;left=DUR[m];draw()}
-function stop(){run=false;clearInterval(tick);if(S.run){S.run=null;save()}try{wl&&wl.release&&wl.release();wl=null}catch(e){}}
-function start(){if(run)return;run=true;end=Date.now()+left*1000;tick=setInterval(step,200);S.run={mode,end};save();try{navigator.wakeLock&&navigator.wakeLock.request('screen').then(l=>wl=l).catch(()=>{})}catch(e){}draw()}
+function stop(){run=false;clearInterval(tick);ambStop();if(S.run){S.run=null;save()}try{wl&&wl.release&&wl.release();wl=null}catch(e){}}
+function start(){if(run)return;run=true;end=Date.now()+left*1000;tick=setInterval(step,200);S.run={mode,end};save();ambStart();try{navigator.wakeLock&&navigator.wakeLock.request('screen').then(l=>wl=l).catch(()=>{})}catch(e){}draw()}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&run){try{navigator.wakeLock&&navigator.wakeLock.request('screen').then(l=>wl=l).catch(()=>{})}catch(e){}step()}});
 function step(){left=Math.max(0,(end-Date.now())/1000);draw();if(left<=0)finish()}
 function finish(){
@@ -131,11 +147,11 @@ $("reset").onclick=()=>setMode(mode);
 $("skip").onclick=()=>setMode(mode==0?1:0);
 $("clr").onclick=()=>{if(!S.tasks.some(t=>t.d))return;S.tasks=S.tasks.filter(t=>!t.d);if(!S.tasks.some(t=>t.id==S.sel))S.sel=null;save();tasks();draw()};
 addEventListener("keydown",e=>{if(e.target.tagName=="INPUT")return;if(e.code=="Space"){e.preventDefault();$("go").click()}});
-$("cf").value=S.cfg.f;$("cs").value=S.cfg.s;$("cl").value=S.cfg.l;$("cg").value=S.cfg.goal;$("ca").checked=S.cfg.auto;$("cn").checked=S.cfg.notif;
-function cfgChange(){const c=S.cfg;c.f=cl($("cf").value,1,120,25);c.s=cl($("cs").value,1,60,5);c.l=cl($("cl").value,1,90,15);c.goal=cl($("cg").value,1,30,8);c.auto=$("ca").checked;c.notif=$("cn").checked;
+$("cf").value=S.cfg.f;$("cs").value=S.cfg.s;$("cl").value=S.cfg.l;$("cg").value=S.cfg.goal;$("ca").checked=S.cfg.auto;$("cn").checked=S.cfg.notif;$("amb").value=S.cfg.amb||'none';$("ambv").value=S.cfg.ambVol||30;
+function cfgChange(){const c=S.cfg;c.f=cl($("cf").value,1,120,25);c.s=cl($("cs").value,1,60,5);c.l=cl($("cl").value,1,90,15);c.goal=cl($("cg").value,1,30,8);c.auto=$("ca").checked;c.notif=$("cn").checked;c.amb=$("amb").value;c.ambVol=cl($("ambv").value,5,80,30);ambVol();if(run){ambStop();ambStart()}
   if(c.notif&&window.Notification&&Notification.permission==='default')Notification.requestPermission().then(p=>{if(p!=='granted'){c.notif=false;$("cn").checked=false;save()}});
   save();applyCfg();if(!run)left=DUR[mode];draw();stats()}
-["cf","cs","cl","cg","ca","cn"].forEach(i=>$(i).onchange=cfgChange);
+["cf","cs","cl","cg","ca","cn","amb","ambv"].forEach(i=>$(i).onchange=cfgChange);
 document.querySelectorAll(".tabs button").forEach(b=>b.onclick=()=>setMode(+b.dataset.m));
 function tasks(){
   $("list").innerHTML=S.tasks.length?S.tasks.map(t=>`<div class="task ${t.d?"done":""} ${t.id==S.sel?"sel":""}" data-id="${t.id}"><button class="chk" data-a="c">${t.d?"✓":""}</button><div class="n" data-a="s">${t.n.replace(/</g,"&lt;")}</div><span class="pc">🍅 ${AR(t.p||0)}</span><button class="x" data-a="x">✕</button></div>`).join(""):'<p style="color:#94a3b8;text-align:center;margin:14px 0">ضيف أول مهمة، ودوس عليها لتختارها.</p>';
